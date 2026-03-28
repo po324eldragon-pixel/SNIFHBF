@@ -1,0 +1,156 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+--// TOGGLE
+local enabled = true
+local toggleKey = Enum.KeyCode.F4
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then
+		return
+	end
+	if input.KeyCode == toggleKey then
+		enabled = not enabled
+		for _, v in ipairs(Workspace:GetDescendants()) do
+			if v:IsA("BillboardGui") and v.Name == "ProgressBar" then
+				v.Enabled = enabled
+			elseif v:IsA("Highlight") and v.Name == "ComputerHighlight" then
+				v.Enabled = enabled
+			end
+		end
+	end
+end)
+
+--// CREATE PROGRESS BAR
+local function createProgressBar(parent)
+	local size = UDim2.new(25, 0, 25, 0)
+	local studsoffset = Vector3.new(0, 13, 0)
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "ProgressBar"
+	gui.Adornee = parent
+	gui.Size = size
+	gui.StudsOffset = studsoffset
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 1
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Enabled = enabled
+	gui.Parent = parent
+
+	local ProgressBox = Instance.new("TextLabel")
+	ProgressBox.Name = "ProgressBox"
+	ProgressBox.Parent = gui
+	ProgressBox.AnchorPoint = Vector2.new(0.5, 0)
+	ProgressBox.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+	ProgressBox.BackgroundTransparency = 0.4
+	ProgressBox.BorderSizePixel = 0
+	ProgressBox.Position = UDim2.new(0.5, 0, 0.94, 0)
+	ProgressBox.Size = UDim2.new(0.5, 0, 0.04, 0)
+	ProgressBox.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	ProgressBox.Text = ""
+
+	local ProgressFill = Instance.new("Frame")
+	ProgressFill.Name = "Bar"
+	ProgressFill.Parent = ProgressBox
+	ProgressFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	ProgressFill.BackgroundTransparency = 0.1
+	ProgressFill.BorderSizePixel = 0
+	ProgressFill.Size = UDim2.new(0, 0, 1, 0)
+	ProgressFill.ZIndex = 2
+
+	local PercentageBox = Instance.new("TextLabel")
+	PercentageBox.Name = "PercentageBox"
+	PercentageBox.Parent = gui
+	PercentageBox.AnchorPoint = Vector2.new(0.5, 0)
+	PercentageBox.BackgroundTransparency = 1
+	PercentageBox.Position = UDim2.new(0.5, 0, 0.89, 0)
+	PercentageBox.Size = UDim2.new(0.5, 0, 0.04, 0)
+	PercentageBox.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	PercentageBox.Text = "0.000%"
+	PercentageBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	PercentageBox.TextScaled = true
+	PercentageBox.Font = Enum.Font.GothamBold
+
+	return gui, ProgressFill, PercentageBox
+end
+
+--// SETUP COMPUTER
+local function setupComputer(model)
+	if model:FindFirstChild("ProgressBar") then
+		return
+	end
+
+	local gui, bar, text = createProgressBar(model)
+	local savedProgress = 0
+
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "ComputerHighlight"
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.FillColor = Color3.fromRGB(0, 140, 255)
+	highlight.OutlineTransparency = 1 -- borde negro removido
+	highlight.Enabled = enabled
+	highlight.Parent = model
+
+	RunService.Heartbeat:Connect(function()
+		if not enabled then
+			return
+		end
+
+		local highest = 0
+
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				for _, part in ipairs(model:GetChildren()) do
+					if part:IsA("BasePart") and part.Name:match("^ComputerTrigger") then
+						if (part.Position - hrp.Position).Magnitude <= 6 then
+							local tpsm = plr:FindFirstChild("TempPlayerStatsModule")
+							if tpsm then
+								local ap = tpsm:FindFirstChild("ActionProgress")
+								local rag = tpsm:FindFirstChild("Ragdoll")
+								if ap and rag and not rag.Value then
+									highest = math.max(highest, ap.Value)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		savedProgress = math.clamp(math.max(savedProgress, highest), 0, 1)
+		bar.Size = UDim2.new(savedProgress, 0, 1, 0)
+
+		local percent = savedProgress * 100
+		text.Text = string.format("%.1f%%", percent)
+
+		if percent >= 100 then
+			highlight.FillColor = Color3.fromRGB(0, 255, 0)
+		else
+			highlight.FillColor = Color3.fromRGB(0, 140, 255)
+		end
+	end)
+end
+
+--// FIND COMPUTERS
+task.spawn(function()
+	while true do
+		local cm = ReplicatedStorage:WaitForChild("CurrentMap")
+		local map = Workspace:FindFirstChild(tostring(cm.Value))
+		if map then
+			for _, obj in ipairs(map:GetChildren()) do
+				if obj.Name == "ComputerTable" then
+					setupComputer(obj)
+				end
+			end
+		end
+		task.wait(1)
+	end
+end)
